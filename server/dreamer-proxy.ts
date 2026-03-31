@@ -542,7 +542,8 @@ export function registerDreamerProxy(app: Express) {
       available: boolean;
       supportsTools: boolean;
     }> = [
-      { id: 'ollama', name: 'Ollama', models: [], defaultModel: 'glm-5', available: true, supportsTools: true },
+      { id: 'ollama', name: 'Ollama', models: [], defaultModel: 'qwen3-vl', available: true, supportsTools: true },
+      { id: 'llamacpp', name: 'llama.cpp', models: [], defaultModel: '', available: true, supportsTools: false },
     ];
 
     const keys = getProviderKeys();

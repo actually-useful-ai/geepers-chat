@@ -118,7 +118,7 @@ export default function EmptyState() {
                 }
               </span>
             </div>
-            {state.settings.connectionMode === 'cloud' && !state.settings.apiKey && (
+            {state.settings.connectionMode === 'cloud' && (
               <p className="text-xs text-amber-500/70 dark:text-amber-400/60 text-center">
                 Get a free API key at{' '}
                 <a

@@ -138,7 +138,7 @@ export function registerOllamaProxy(app: Express) {
   app.get('/api/ollama/config', (_req: Request, res: Response) => {
     const keyId = process.env.OLLAMA_KEY_ID || '';
     const keySecret = process.env.OLLAMA_KEY_SECRET || '';
-    const hasKey = (keyId && keySecret) || (process.env.OLLAMA_API_KEY || '').length > 10;
+    const hasKey = !!((keyId && keySecret) || (process.env.OLLAMA_API_KEY || '').length > 10);
     res.json({
       hasServerKey: hasKey,
       defaultMode: hasKey ? 'cloud' : 'local',

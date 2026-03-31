@@ -22,6 +22,10 @@ import {
   Palette,
   ExternalLink,
   Wrench,
+  Cpu,
+  Play,
+  Square,
+  FolderOpen,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -47,6 +51,7 @@ import { useChat } from '@/contexts/ChatContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { motion } from 'framer-motion';
 import type { ConnectionMode } from '@/lib/types';
+import { llamaCppClient, type LlamaCppStatus } from '@/lib/llamacpp-client';
 
 const OLLAMA_MODES: { value: ConnectionMode; label: string; icon: typeof Monitor; description: string }[] = [
   {
@@ -68,6 +73,38 @@ export default function SettingsPanel() {
   const { theme, toggleTheme } = useTheme();
   const { settings, models, providers, isConnected } = state;
   const [testingConnection, setTestingConnection] = useState(false);
+  const [llamaStatus, setLlamaStatus] = useState<LlamaCppStatus | null>(null);
+  const [llamaLoading, setLlamaLoading] = useState(false);
+
+  const isLlamaCpp = settings.provider === 'llamacpp';
+
+  // Poll llama.cpp status when that provider is selected
+  useEffect(() => {
+    if (!isLlamaCpp) return;
+    const fetchStatus = () => llamaCppClient.getStatus().then(setLlamaStatus);
+    fetchStatus();
+    const interval = setInterval(fetchStatus, 5000);
+    return () => clearInterval(interval);
+  }, [isLlamaCpp, settings.llamacppUrl]);
+
+  const handleLoadModel = async () => {
+    if (!settings.llamacppModelPath) return;
+    setLlamaLoading(true);
+    const result = await llamaCppClient.loadModel(settings.llamacppModelPath, {
+      ngl: settings.llamacppGpuLayers,
+      contextSize: settings.llamacppContextSize,
+    });
+    if (result.success) {
+      const status = await llamaCppClient.getStatus();
+      setLlamaStatus(status);
+    }
+    setLlamaLoading(false);
+  };
+
+  const handleStopLlama = async () => {
+    await llamaCppClient.stopServer();
+    setLlamaStatus(await llamaCppClient.getStatus());
+  };
 
   const updateSetting = (key: string, value: unknown) => {
     dispatch({ type: 'SET_SETTINGS', payload: { [key]: value } });
@@ -81,8 +118,11 @@ export default function SettingsPanel() {
     const p = providers.find(p => p.id === id);
     if (p && id !== 'ollama' && p.models.length > 0) {
       updateSetting('defaultModel', p.models[0]);
-    } else if (id === 'ollama') {
-      updateSetting('defaultModel', 'glm-5');
+    } else if (id === 'ollama' && models.length > 0) {
+      updateSetting('defaultModel', models[0].name);
+    } else if (id === 'llamacpp') {
+      // Will populate from /v1/models when connected
+      updateSetting('defaultModel', '');
     }
   };
 
@@ -187,6 +227,134 @@ export default function SettingsPanel() {
               </div>
             )}
           </section>
+
+          {/* llama.cpp connection sub-section */}
+          {isLlamaCpp && (
+            <>
+              <Separator />
+              <section>
+                <div className="flex items-center gap-2 mb-3">
+                  <Cpu className="w-4 h-4 text-primary" />
+                  <h3 className="font-semibold text-sm">llama.cpp Server</h3>
+                  {llamaStatus?.running ? (
+                    <span className="flex items-center gap-1 text-xs text-green-600 dark:text-green-400 bg-green-50 dark:bg-green-950/40 px-2 py-0.5 rounded-full">
+                      <CheckCircle2 className="w-3 h-3" /> Running
+                    </span>
+                  ) : (
+                    <span className="flex items-center gap-1 text-xs text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/40 px-2 py-0.5 rounded-full">
+                      <XCircle className="w-3 h-3" /> Stopped
+                    </span>
+                  )}
+                </div>
+
+                <div className="space-y-3">
+                  <div>
+                    <Label className="text-sm text-muted-foreground mb-1.5 block">Server URL</Label>
+                    <Input
+                      value={settings.llamacppUrl}
+                      onChange={e => updateSetting('llamacppUrl', e.target.value)}
+                      placeholder="http://localhost:8080"
+                      className="text-sm"
+                    />
+                  </div>
+
+                  <div>
+                    <Label className="text-sm text-muted-foreground mb-1.5 block">
+                      GGUF Model Path
+                    </Label>
+                    <Input
+                      value={settings.llamacppModelPath}
+                      onChange={e => updateSetting('llamacppModelPath', e.target.value)}
+                      placeholder="/path/to/model.gguf"
+                      className="text-sm font-mono"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <Label className="text-sm text-muted-foreground">GPU Layers</Label>
+                      <span className="text-xs font-mono text-muted-foreground bg-muted px-2 py-0.5 rounded">
+                        {settings.llamacppGpuLayers === -1 ? 'all' : settings.llamacppGpuLayers}
+                      </span>
+                    </div>
+                    <Slider
+                      value={[settings.llamacppGpuLayers]}
+                      onValueChange={([v]) => updateSetting('llamacppGpuLayers', v)}
+                      min={-1}
+                      max={128}
+                      step={1}
+                      className="w-full"
+                    />
+                    <div className="flex justify-between text-xs text-muted-foreground/40 mt-1">
+                      <span>All (-1)</span>
+                      <span>128</span>
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <Label className="text-sm text-muted-foreground">Context Size</Label>
+                      <span className="text-xs font-mono text-muted-foreground bg-muted px-2 py-0.5 rounded">
+                        {settings.llamacppContextSize}
+                      </span>
+                    </div>
+                    <Slider
+                      value={[settings.llamacppContextSize]}
+                      onValueChange={([v]) => updateSetting('llamacppContextSize', v)}
+                      min={512}
+                      max={32768}
+                      step={512}
+                      className="w-full"
+                    />
+                  </div>
+
+                  <div className="flex gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={handleLoadModel}
+                      disabled={llamaLoading || !settings.llamacppModelPath}
+                      className="flex-1 gap-2"
+                    >
+                      <Play className={`w-3.5 h-3.5 ${llamaLoading ? 'animate-spin' : ''}`} />
+                      {llamaLoading ? 'Loading...' : 'Load Model'}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={handleStopLlama}
+                      disabled={!llamaStatus?.managed}
+                      className="gap-2"
+                    >
+                      <Square className="w-3.5 h-3.5" />
+                      Stop
+                    </Button>
+                  </div>
+
+                  {llamaStatus?.running && (
+                    <div className="bg-muted/50 rounded-lg px-3 py-2 space-y-1">
+                      <p className="text-xs text-muted-foreground">
+                        <span className="font-medium">URL:</span>{' '}
+                        <span className="font-mono text-foreground/70">{llamaStatus.url}</span>
+                      </p>
+                      {llamaStatus.model && (
+                        <p className="text-xs text-muted-foreground">
+                          <span className="font-medium">Model:</span>{' '}
+                          <span className="font-mono text-foreground/70">{llamaStatus.model.split('/').pop()}</span>
+                        </p>
+                      )}
+                      {llamaStatus.ngl !== null && (
+                        <p className="text-xs text-muted-foreground">
+                          <span className="font-medium">GPU Layers:</span>{' '}
+                          <span className="font-mono text-foreground/70">{llamaStatus.ngl === -1 ? 'all' : llamaStatus.ngl}</span>
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </section>
+            </>
+          )}
 
           {/* Ollama connection sub-section */}
           {isOllama && (

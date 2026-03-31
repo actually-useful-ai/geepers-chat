@@ -21,9 +21,9 @@ export class OllamaClient {
   private connectionMode: ConnectionMode;
 
   constructor() {
-    this.baseUrl = OLLAMA_CLOUD_URL;
+    this.baseUrl = 'http://localhost:11434';
     this.apiKey = '';
-    this.connectionMode = 'cloud';
+    this.connectionMode = 'local';
   }
 
   configure(settings: { baseUrl: string; apiKey?: string; connectionMode: ConnectionMode }) {

@@ -118,10 +118,15 @@ export interface OllamaChatChunk {
 
 export interface AppSettings {
   // Provider — which LLM backend to use
-  provider: string; // 'ollama' | 'xai' | 'anthropic' | 'openai' | etc.
+  provider: string; // 'ollama' | 'llamacpp' | 'xai' | 'anthropic' | 'openai' | etc.
   // Connection (Ollama-specific)
   connectionMode: ConnectionMode;
   ollamaUrl: string;
+  // llama.cpp settings
+  llamacppUrl: string;
+  llamacppModelPath: string;
+  llamacppGpuLayers: number;
+  llamacppContextSize: number;
   // Model
   defaultModel: string;
   systemPrompt: string;
@@ -142,9 +147,13 @@ export const OLLAMA_CLOUD_URL = 'https://ollama.com';
 
 export const DEFAULT_SETTINGS: AppSettings = {
   provider: 'ollama',
-  connectionMode: 'cloud',
-  ollamaUrl: 'https://ollama.com',
-  defaultModel: 'glm-5',
+  connectionMode: 'local',
+  ollamaUrl: 'http://localhost:11434',
+  llamacppUrl: 'http://localhost:8080',
+  llamacppModelPath: '',
+  llamacppGpuLayers: -1,
+  llamacppContextSize: 4096,
+  defaultModel: 'qwen3-vl',
   systemPrompt: '',
   temperature: 0.7,
   topP: 0.9,

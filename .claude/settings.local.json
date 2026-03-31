@@ -1,6 +1,16 @@
 {
+  "permissions": {
+    "allow": [
+      "Bash(grep -E \"\\\\.\\(md|txt\\)$\")",
+      "Bash(wc -l /Users/luke/workspace/geepers-chat/server/*.ts /Users/luke/workspace/geepers-chat/client/src/*.tsx)",
+      "Bash(grep -r \"TODO\\\\|FIXME\\\\|HACK\" /Users/luke/workspace/geepers-chat/server --include=*.ts --include=*.tsx --include=*.js)",
+      "Bash(grep -r \"TODO\\\\|FIXME\\\\|HACK\" /Users/luke/workspace/geepers-chat/client/src --include=*.ts --include=*.tsx --include=*.js)",
+      "Bash(pnpm test:*)",
+      "Bash(grep -E \"^\\\\-.*\\\\.\\(json|ts|js|yml|yaml|sh\\)$\")"
+    ]
+  },
+  "enableAllProjectMcpServers": true,
   "enabledMcpjsonServers": [
     "orchestrator"
-  ],
-  "enableAllProjectMcpServers": true
+  ]
 }

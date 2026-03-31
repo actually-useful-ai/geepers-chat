@@ -3,7 +3,8 @@
 // Design: Warm Companion — clean, simple conversation list
 // ============================================================
 
-import { Plus, MessageSquare, Trash2, X, HelpCircle, ExternalLink, Sparkles } from 'lucide-react';
+import { Plus, MessageSquare, Trash2, X, HelpCircle, ExternalLink, Sparkles, Shield } from 'lucide-react';
+import { Link } from 'wouter';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useChat } from '@/contexts/ChatContext';
@@ -150,6 +151,16 @@ export default function Sidebar({ onClose }: Props) {
           <Plus className="w-4 h-4" />
           New Chat
         </Button>
+        <Link href="/safeguard">
+          <Button
+            variant="ghost"
+            className="w-full justify-start gap-2 h-9 rounded-xl text-sm text-muted-foreground hover:text-foreground"
+            onClick={onClose}
+          >
+            <Shield className="w-4 h-4" />
+            Safeguard
+          </Button>
+        </Link>
 
         {/* Help links */}
         <div className="flex items-center justify-center gap-3 pt-1">

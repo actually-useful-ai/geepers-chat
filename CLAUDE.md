@@ -24,56 +24,53 @@ npx vitest run server/ollama-proxy.test.ts
 
 # Formatting
 pnpm format                 # prettier --write .
-
-# Database migrations
-pnpm db:push                # drizzle-kit generate && drizzle-kit migrate
 ```
 
 ## Architecture
 
-Full-stack TypeScript chat app: **Express + tRPC backend** serving a **React 19 + Vite frontend**. Supports two LLM backends simultaneously: **Ollama** (local/cloud) and a multi-provider **Dreamer proxy** (Anthropic, OpenAI, xAI, Gemini, Mistral, Cohere, Perplexity).
+Full-stack TypeScript chat app: **Express + tRPC backend** serving a **React 19 + Vite frontend**. Local-first, supports three LLM backends simultaneously:
+
+1. **Ollama** (local/remote/cloud) — `/api/ollama/*`
+2. **llama.cpp** (llama-server, local GGUF models) — `/api/llamacpp/*`
+3. **Dreamer** multi-provider proxy (Anthropic, OpenAI, xAI, Gemini, Mistral, Cohere, Perplexity) — `/api/dreamer/*`
+
+Also includes a **Safeguard evaluator** page (`/safeguard`) for content policy evaluation.
 
 ### Directory Layout
 
 ```
 server/_core/index.ts    ← Express entrypoint (registers all routes, serves Vite in dev)
 server/routers.ts        ← tRPC router (AppRouter type exported here)
-server/dreamer-proxy.ts  ← Multi-provider LLM proxy with SSE streaming + tool calling
 server/ollama-proxy.ts   ← Ollama API relay (CORS bypass for local/remote/cloud)
-server/db.ts             ← Drizzle ORM queries (lazy MySQL connection)
-server/_core/trpc.ts     ← tRPC init, publicProcedure/protectedProcedure/adminProcedure
-server/_core/context.ts  ← tRPC context (authenticates request → User | null)
-server/_core/oauth.ts    ← OAuth callback at /api/oauth/callback
+server/llamacpp-proxy.ts ← llama.cpp (llama-server) proxy + process manager
+server/dreamer-proxy.ts  ← Multi-provider LLM proxy with SSE streaming + tool calling
 server/_core/vite.ts     ← Vite middleware (dev) / static file serving (prod)
-server/_core/sdk.ts      ← Auth SDK (JWT session tokens)
 
-client/src/App.tsx        ← wouter Router, base path from BASE_URL
+client/src/App.tsx        ← wouter Router (/ = chat, /safeguard = evaluator)
 client/src/contexts/ChatContext.tsx  ← All chat state (useReducer), sendMessage logic
 client/src/lib/ollama-client.ts      ← Ollama API client
+client/src/lib/llamacpp-client.ts    ← llama.cpp API client (same SSE format as dreamer)
 client/src/lib/dreamer-client.ts     ← Dreamer multi-provider client
 client/src/lib/tool-service.ts       ← Tool registry + execution
-client/src/lib/trpc.ts               ← tRPC React client (imports AppRouter type)
+client/src/pages/Home.tsx             ← Main chat page
+client/src/pages/Safeguard.tsx        ← Content policy evaluator
 
-shared/                   ← Code shared between client and server
-shared/const.ts           ← COOKIE_NAME, error messages, timeouts
-shared/types.ts           ← Re-exports from drizzle/schema + shared errors
-
-drizzle/schema.ts         ← MySQL schema (users table)
-drizzle/                  ← Generated migrations
+archive/                  ← Old simple tools (proxy-server.js, safeguard.html, etc.)
 ```
 
 ### Request Flow
 
-1. **tRPC**: `/api/trpc/*` → Express middleware → `server/routers.ts` (auth.me, auth.logout, system)
+1. **tRPC**: `/api/trpc/*` → Express middleware → `server/routers.ts`
 2. **Ollama**: `/api/ollama/*` → `server/ollama-proxy.ts` (tags, chat, chat/stream, config, health)
-3. **Dreamer**: `/api/dreamer/chat/stream` → `server/dreamer-proxy.ts` (SSE streaming with native tool calling)
-4. **Providers**: `/api/providers` → lists available providers based on env keys
-5. **Tools**: `/api/tools`, `/api/tools/execute`, `/api/tools/schemas` → Dreamer API gateway tool registry
-6. **OAuth**: `/api/oauth/callback` → exchanges code, upserts user, sets session cookie
+3. **llama.cpp**: `/api/llamacpp/*` → `server/llamacpp-proxy.ts` (health, models, chat, chat/stream, load, stop, status)
+4. **Dreamer**: `/api/dreamer/chat/stream` → `server/dreamer-proxy.ts` (SSE streaming with native tool calling)
+5. **Providers**: `/api/providers` → lists available providers (ollama, llamacpp, + env-keyed cloud providers)
+6. **Tools**: `/api/tools`, `/api/tools/execute`, `/api/tools/schemas` → Dreamer API gateway tool registry
 
-### Two LLM Paths
+### Three LLM Paths
 
 - **Ollama path**: Client sends to `/api/ollama/chat/stream`. Server relays to Ollama (local, remote, or ollama.com cloud). Supports `<think>` tag parsing for reasoning models.
+- **llama.cpp path**: Client sends to `/api/llamacpp/chat/stream`. Server relays to llama-server (OpenAI-compatible SSE). Supports managed process (spawn/kill llama-server with GGUF path, GPU layers, context size).
 - **Dreamer path**: Client sends to `/api/dreamer/chat/stream`. When tools are present and provider supports them (Anthropic, OpenAI, xAI, Mistral), the server calls provider APIs directly with native tool calling. Otherwise falls back to the Dreamer gateway at `DREAMER_API_URL`.
 
 ### Tool Calling
@@ -89,14 +86,17 @@ All chat state lives in `ChatContext` (React Context + useReducer). Conversation
 
 ## Key Gotchas
 
-- **Vite base path**: `base: "/io/ollama/"` in vite.config.ts. Caddy routes `/io/ollama/*` → port 3460. The wouter Router reads `BASE_URL` to strip this prefix.
-- **Port**: 3460 (set in .env). The server auto-increments if the port is busy.
-- **MySQL via Drizzle**: Only service in `~/servers/` using MySQL (not SQLite). `DATABASE_URL` env var required for DB features; server runs without it (lazy connection).
-- **Patched dependency**: `wouter@3.7.1` has a local patch in `patches/`.
+- **Vite base path**: `base: "/"` in vite.config.ts. Local-first, no subpath.
+- **Port**: 3000 (set in .env). The server auto-increments if the port is busy.
+- **Patched dependency**: `wouter@3.7.1` has a local patch in `patches/`. The `package.json` dep is `^3.3.5` but pnpm resolves and patches `3.7.1`.
 - **Two entrypoints**: `server/_core/index.ts` is the real entrypoint (dev + prod). `server/index.ts` is a simple static file server fallback (not used in normal operation).
 - **Provider keys from env only**: The dreamer proxy never reads API keys from client requests. All provider keys come from `.env`.
 - **Model list caching**: Provider model lists are cached in-memory for 5 minutes. Tool schemas cached for 10 minutes.
-- **Separate git repo**: This is `lukeslp/geepers-chat`, independent from the parent `~/servers/` repo.
+- **llama-server binary**: Default at `/opt/homebrew/bin/llama-server` (brew install). Override with `LLAMA_SERVER_BIN` env var.
+- **Safeguard page**: Uses Ollama streaming directly for the safeguard evaluator. Splits response on `assistantfinal` token to separate Analysis from Verdict.
+- **Debug logs (dev only)**: A Vite plugin writes browser console, network, and session replay logs to `.debug-logs/` (auto-trimmed at 1MB). Only active in dev mode.
+- **`db:push` script**: Present in package.json (drizzle-kit generate + migrate) but no `db/` schema directory exists yet — database support is scaffolded but not active.
+- **Shared types**: `shared/types.ts`, `shared/const.ts`, and `shared/_core/errors.ts` hold cross-boundary types/constants used by both client and server.
 
 ## Path Aliases
 
@@ -111,3 +111,9 @@ Configured in both `tsconfig.json` (paths) and `vite.config.ts` (resolve.alias).
 ## UI Stack
 
 React 19, Tailwind CSS 4, shadcn/ui (Radix primitives in `client/src/components/ui/`), wouter for routing, Framer Motion for animations, sonner for toasts, streamdown for markdown rendering.
+
+## Prerequisites
+
+- **Ollama** running locally on port 11434 (for Ollama provider + safeguard)
+- **llama-server** (optional) at `/opt/homebrew/bin/llama-server` for GGUF model loading
+- **Node.js** 18+ with pnpm

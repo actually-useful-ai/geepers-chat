@@ -97,6 +97,13 @@ function vitePluginDebugCollector(): Plugin {
     },
 
     configureServer(server: ViteDevServer) {
+      // GET /__debug__/debug-collector.js: Serve the browser-side collector script
+      server.middlewares.use("/__debug__/debug-collector.js", (_req, res, next) => {
+        if ((_req as any).method !== "GET") return next();
+        res.writeHead(200, { "Content-Type": "application/javascript" });
+        res.end("/* debug-collector: no-op in dev */");
+      });
+
       // POST /__debug__/logs: Browser sends logs (written directly to files)
       server.middlewares.use("/__debug__/logs", (req, res, next) => {
         if (req.method !== "POST") {
@@ -163,7 +170,7 @@ export default defineConfig({
   envDir: path.resolve(import.meta.dirname),
   root: path.resolve(import.meta.dirname, "client"),
   publicDir: path.resolve(import.meta.dirname, "client", "public"),
-  base: "/io/ollama/",
+  base: "/",
   build: {
     outDir: path.resolve(import.meta.dirname, "dist/public"),
     emptyOutDir: true,

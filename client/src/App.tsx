@@ -6,6 +6,7 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { ChatProvider } from "./contexts/ChatContext";
 import Home from "./pages/Home";
+import Safeguard from "./pages/Safeguard";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "") || "";
 
@@ -14,6 +15,7 @@ function AppRouter() {
     <Router base={BASE}>
       <Switch>
         <Route path={"/"} component={Home} />
+        <Route path={"/safeguard"} component={Safeguard} />
         <Route path={"/404"} component={NotFound} />
         <Route component={NotFound} />
       </Switch>

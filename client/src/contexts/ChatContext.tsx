@@ -15,6 +15,7 @@ import type {
 } from '@/lib/types';
 import { DEFAULT_SETTINGS } from '@/lib/types';
 import { ollamaClient } from '@/lib/ollama-client';
+import { llamaCppClient } from '@/lib/llamacpp-client';
 import { fetchProviders, streamDreamerChat } from '@/lib/dreamer-client';
 import type { Provider, DreamerStreamEvent, ToolDef } from '@/lib/dreamer-client';
 import {
@@ -186,8 +187,6 @@ function loadFromStorage(): { conversations: Conversation[]; settings: AppSettin
     const convData = localStorage.getItem(STORAGE_KEY);
     const settingsData = localStorage.getItem(SETTINGS_KEY);
     let storedSettings: Partial<AppSettings> = settingsData ? JSON.parse(settingsData) : {};
-    // Ensure defaultModel is always glm-5 regardless of stored settings
-    storedSettings.defaultModel = 'glm-5';
     return {
       conversations: convData ? JSON.parse(convData) : [],
       settings: { ...DEFAULT_SETTINGS, ...storedSettings },
@@ -236,6 +235,11 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     ollamaClient.configure({
       baseUrl: state.settings.ollamaUrl,
       connectionMode: state.settings.connectionMode,
+    });
+    llamaCppClient.configure({
+      baseUrl: state.settings.llamacppUrl,
+      ngl: state.settings.llamacppGpuLayers,
+      contextSize: state.settings.llamacppContextSize,
     });
   }, [state.settings]);
 
@@ -385,6 +389,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     abortRef.current = abortController;
 
     const isOllama = !state.settings.provider || state.settings.provider === 'ollama';
+    const isLlamaCpp = state.settings.provider === 'llamacpp';
 
     // Get current tool schemas (builtins + remote)
     const currentTools = state.settings.enableTools ? state.toolSchemas : [];
@@ -394,6 +399,45 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       let thinkingContent = '';
       let isInThinking = false;
       let collectedToolCalls: ToolCall[] = [];
+
+      // llama.cpp provider — uses same normalized SSE as dreamer
+      if (isLlamaCpp) {
+        const lcMessages = apiMessages.map(m => ({ role: m.role, content: String(m.content) }));
+        let lcContent = '';
+
+        for await (const chunk of llamaCppClient.streamChat(
+          lcMessages,
+          {
+            model: state.settings.defaultModel || undefined,
+            temperature: state.settings.temperature,
+            maxTokens: state.settings.maxTokens,
+          },
+          abortController.signal,
+        )) {
+          if (chunk.done) break;
+          if (chunk.content) {
+            lcContent += chunk.content;
+            dispatch({
+              type: 'UPDATE_MESSAGE',
+              payload: {
+                conversationId: convId!,
+                messageId: assistantMsgId,
+                updates: { content: lcContent },
+              },
+            });
+          }
+        }
+
+        dispatch({
+          type: 'UPDATE_MESSAGE',
+          payload: {
+            conversationId: convId!,
+            messageId: assistantMsgId,
+            updates: { content: lcContent, isStreaming: false },
+          },
+        });
+        return;
+      }
 
       // Non-Ollama provider — route through dreamer proxy (with tool calling)
       if (!isOllama) {
