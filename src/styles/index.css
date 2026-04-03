@@ -1,0 +1,37 @@
+/**
+ * @geepers/chat styles
+ *
+ * All selectors use .gchat-* prefix to avoid conflicts when embedded in pages
+ * that already have a design system loaded.
+ *
+ * Theme variables are consumed from @geepers/theme (--bg-0, --bg-1, --text-0,
+ * --text-2, --border, --accent). When @geepers/theme is not loaded the fallbacks
+ * below are used.
+ *
+ * This file is populated in Task 14 (theme integration).
+ * Kept as a scaffold placeholder so the import path is reserved.
+ */
+
+/* ---- CSS variable fallbacks (used when @geepers/theme is absent) ---- */
+:root {
+  --gchat-bg-0: #ffffff;
+  --gchat-bg-1: #f4f4f5;
+  --gchat-text-0: #09090b;
+  --gchat-text-2: #71717a;
+  --gchat-border: #e4e4e7;
+  --gchat-accent: #6366f1;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --gchat-bg-0: #09090b;
+    --gchat-bg-1: #18181b;
+    --gchat-text-0: #fafafa;
+    --gchat-text-2: #a1a1aa;
+    --gchat-border: #27272a;
+    --gchat-accent: #818cf8;
+  }
+}
+
+/* ---- Scaffold placeholder ---- */
+/* Full styles added in Task 14 */
