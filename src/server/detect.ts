@@ -11,7 +11,7 @@ const PROVIDER_ENV_MAP: Record<string, {
   anthropic:   { keys: ['ANTHROPIC_API_KEY'],                 label: 'Claude Sonnet 4.6',     model: 'claude-sonnet-4-6' },
   xai:         { keys: ['XAI_API_KEY', 'GROK_API_KEY'],      label: 'xAI Grok 4',           model: 'grok-4' },
   mistral:     { keys: ['MISTRAL_API_KEY'],                   label: 'Mistral Large',         model: 'mistral-large-latest' },
-  cohere:      { keys: ['COHERE_API_KEY'],                    label: 'Cohere Command R+',     model: 'command-r-plus-08-2024' },
+  cohere:      { keys: ['COHERE_API_KEY'],                    label: 'Cohere Command A',      model: 'command-a-03-2025' },
   gemini:      { keys: ['GEMINI_API_KEY'],                    label: 'Google Gemini 2.5',     model: 'gemini-2.5-flash' },
   perplexity:  { keys: ['PERPLEXITY_API_KEY'],                label: 'Perplexity Sonar Pro',  model: 'sonar-pro' },
   groq:        { keys: ['GROQ_API_KEY'],                      label: 'Groq',                  model: 'llama-3.3-70b-versatile' },

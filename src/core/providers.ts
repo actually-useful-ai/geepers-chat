@@ -21,8 +21,8 @@ export const MODELS: Record<Provider, ProviderConfig> = {
     label: 'OpenAI GPT-5.4',
   },
   cohere: {
-    model: 'command-r-plus-08-2024',
-    label: 'Cohere Command R+',
+    model: 'command-a-03-2025',
+    label: 'Cohere Command A',
   },
   mistral: {
     model: 'mistral-large-latest',
