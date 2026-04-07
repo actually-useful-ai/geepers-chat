@@ -23,8 +23,7 @@ export default defineConfig([
     treeshake: true,
     target: 'es2020',
     outDir: 'dist',
-    // Treat @geepers/* as external so consumers control versions
-    external: ['@geepers/sse', '@geepers/markdown'],
+    // SSE is now inlined; markdown was never imported (phantom dep removed)
   },
 
   // IIFE — bundles all dependencies for <script> tag use
@@ -38,8 +37,7 @@ export default defineConfig([
     treeshake: true,
     target: 'es2020',
     outDir: 'dist',
-    // Bundle dependencies for standalone IIFE
-    noExternal: ['@geepers/sse', '@geepers/markdown'],
+    // SSE is now part of the source; no external @geepers deps to bundle
   },
 
   // CLI — server mode entry point (npx @geepers/chat)

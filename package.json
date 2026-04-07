@@ -1,6 +1,6 @@
 {
   "name": "@geepers/chat",
-  "version": "2.1.1",
+  "version": "2.2.0",
   "description": "Multi-provider LLM chat. Drop-in widget OR full app: npx @geepers/chat spins up a server with 10 providers. Streaming, history, markdown. No framework required.",
   "type": "module",
   "main": "./dist/index.js",
@@ -59,8 +59,6 @@
     "node": ">=18.0.0"
   },
   "dependencies": {
-    "@geepers/sse": "^1.0.1",
-    "@geepers/markdown": "^1.0.0",
     "express": "^4.21.0",
     "openai": "^4.0.0",
     "@anthropic-ai/sdk": "^0.30.0"

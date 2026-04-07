@@ -1,6 +1,102 @@
-import { SSEChat } from '@geepers/sse';
-
-// src/core/ChatCore.ts
+// src/core/sse.ts
+function extractContent(parsed) {
+  if (typeof parsed.content === "string") return parsed.content;
+  const choices = parsed.choices;
+  if (choices?.[0]) {
+    const delta2 = choices[0].delta;
+    if (delta2?.content) return delta2.content;
+  }
+  const message = parsed.message;
+  if (message?.content) return message.content;
+  const contentBlock = parsed.content_block;
+  if (contentBlock?.text) return contentBlock.text;
+  const delta = parsed.delta;
+  if (delta?.text) return delta.text;
+  return "";
+}
+var SSEChat = class {
+  constructor(options) {
+    this.apiUrl = options.apiUrl;
+    this.apiKey = options.apiKey;
+    this.headers = options.headers ?? {};
+  }
+  /** Update the API key at runtime */
+  setApiKey(key) {
+    this.apiKey = key;
+  }
+  /**
+   * Send a chat message and stream the response via SSE.
+   * Returns a promise that resolves with the full response text.
+   */
+  async send(options) {
+    const { provider, model, messages, onChunk, onDone, onError, signal, extraParams } = options;
+    const headers = {
+      "Content-Type": "application/json",
+      "Accept": "text/event-stream",
+      ...this.headers
+    };
+    if (this.apiKey) {
+      headers["X-API-Key"] = this.apiKey;
+    }
+    let fullContent = "";
+    try {
+      const response = await fetch(this.apiUrl, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          provider,
+          model,
+          messages,
+          stream: true,
+          ...extraParams
+        }),
+        signal
+      });
+      if (!response.ok) {
+        const errorText = await response.text();
+        const error = new Error(
+          response.status === 401 ? "Invalid API key" : response.status === 429 ? "Rate limit exceeded" : `HTTP ${response.status}: ${errorText}`
+        );
+        onError?.(error);
+        throw error;
+      }
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? "";
+        for (const line of lines) {
+          if (line.trim() === "" || !line.startsWith("data: ")) continue;
+          const data = line.slice(6);
+          if (data === "[DONE]") continue;
+          try {
+            const parsed = JSON.parse(data);
+            const chunk = extractContent(parsed);
+            if (chunk) {
+              fullContent += chunk;
+              onChunk?.(chunk, fullContent);
+            }
+          } catch {
+          }
+        }
+      }
+      onDone?.(fullContent);
+      return fullContent;
+    } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") {
+        onDone?.(fullContent);
+        return fullContent;
+      }
+      const err = error instanceof Error ? error : new Error(String(error));
+      onError?.(err);
+      throw err;
+    }
+  }
+};
 
 // src/core/providers.ts
 var MODELS = {

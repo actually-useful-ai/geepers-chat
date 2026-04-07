@@ -1,25 +1,20 @@
 var GChat = (function (exports) {
   'use strict';
 
-  // node_modules/@geepers/sse/dist/index.js
+  // src/core/sse.ts
   function extractContent(parsed) {
-    if (typeof parsed.content === "string")
-      return parsed.content;
+    if (typeof parsed.content === "string") return parsed.content;
     const choices = parsed.choices;
     if (choices?.[0]) {
       const delta2 = choices[0].delta;
-      if (delta2?.content)
-        return delta2.content;
+      if (delta2?.content) return delta2.content;
     }
     const message = parsed.message;
-    if (message?.content)
-      return message.content;
+    if (message?.content) return message.content;
     const contentBlock = parsed.content_block;
-    if (contentBlock?.text)
-      return contentBlock.text;
+    if (contentBlock?.text) return contentBlock.text;
     const delta = parsed.delta;
-    if (delta?.text)
-      return delta.text;
+    if (delta?.text) return delta.text;
     return "";
   }
   var SSEChat = class {
@@ -62,7 +57,9 @@ var GChat = (function (exports) {
         });
         if (!response.ok) {
           const errorText = await response.text();
-          const error = new Error(response.status === 401 ? "Invalid API key" : response.status === 429 ? "Rate limit exceeded" : `HTTP ${response.status}: ${errorText}`);
+          const error = new Error(
+            response.status === 401 ? "Invalid API key" : response.status === 429 ? "Rate limit exceeded" : `HTTP ${response.status}: ${errorText}`
+          );
           onError?.(error);
           throw error;
         }
@@ -71,17 +68,14 @@ var GChat = (function (exports) {
         let buffer = "";
         while (true) {
           const { done, value } = await reader.read();
-          if (done)
-            break;
+          if (done) break;
           buffer += decoder.decode(value, { stream: true });
           const lines = buffer.split("\n");
           buffer = lines.pop() ?? "";
           for (const line of lines) {
-            if (line.trim() === "" || !line.startsWith("data: "))
-              continue;
+            if (line.trim() === "" || !line.startsWith("data: ")) continue;
             const data = line.slice(6);
-            if (data === "[DONE]")
-              continue;
+            if (data === "[DONE]") continue;
             try {
               const parsed = JSON.parse(data);
               const chunk = extractContent(parsed);

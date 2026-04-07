@@ -8,8 +8,8 @@
  * state, persistence, and orchestration.
  */
 
-import { SSEChat } from '@geepers/sse';
-import type { ChatMessage as SSEChatMessage } from '@geepers/sse';
+import { SSEChat } from './sse.js';
+import type { ChatMessage as SSEChatMessage } from './sse.js';
 import {
   MODELS,
   isKnownProvider,
