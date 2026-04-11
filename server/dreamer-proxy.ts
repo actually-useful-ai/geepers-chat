@@ -16,7 +16,7 @@ const DEFAULT_MODELS: Record<string, string> = {
   openai: 'gpt-5-mini',
   gemini: 'gemini-3-flash-preview',
   mistral: 'mistral-small-latest',
-  cohere: 'command-r',
+  cohere: 'command-r-08-2024',
   perplexity: 'sonar',
 };
 
@@ -28,7 +28,7 @@ const FALLBACK_MODELS: Record<string, string[]> = {
   openai: ['gpt-5-mini', 'gpt-5.4', 'o4-mini', 'o3'],
   gemini: ['gemini-3-flash-preview', 'gemini-3.1-pro-preview', 'gemini-3.1-flash-lite-preview', 'gemini-2.5-flash'],
   mistral: ['mistral-small-latest', 'mistral-large-latest', 'codestral-latest'],
-  cohere: ['command-r', 'command-r-plus'],
+  cohere: ['command-r-08-2024', 'command-r-plus-08-2024'],
   perplexity: ['sonar', 'sonar-pro'],
 };
 
