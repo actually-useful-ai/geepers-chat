@@ -1,148 +1,118 @@
 # geepers-chat
 
-A local-first chat interface that talks to Ollama, llama.cpp, and seven cloud providers — all from one UI.
-
-![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
-![TypeScript](https://img.shields.io/badge/TypeScript-5.9+-blue.svg)
-![Node.js](https://img.shields.io/badge/node-18+-green.svg)
-![pnpm](https://img.shields.io/badge/pnpm-10+-orange.svg)
+A local-first streaming chat interface for Ollama and cloud providers through the Dreamer gateway. Conversations and settings live in the browser's localStorage.
 
 ## What it does
 
-I built this because I wanted a single chat app that could switch between a local Ollama model, a raw GGUF file loaded through llama-server, and cloud providers like Claude or GPT-4 — without juggling five different tabs or giving API keys to someone else's server.
+I built this because I wanted a single chat app that could switch between a local Ollama model and cloud providers without juggling different tabs. The app uses Express and tRPC on the backend, React 19 and Vite on the frontend. No account or database is required for the chat interface.
 
-The result is a full-stack TypeScript app: Express + tRPC on the backend, React 19 + Vite on the frontend. All conversation history lives in localStorage. No accounts, no cloud sync, no database required to get started.
+- Connect to local or remote Ollama, or Ollama Cloud.
+- Stream responses with live reasoning display and `<think>` tag parsing.
+- Use the Dreamer gateway's tool registry and execution endpoints for tool calling.
+- Keep conversations and settings in localStorage, with no cloud sync.
 
-## Features
+## Quick start
 
-- Connects to **three LLM backends simultaneously** — switch between them mid-session
-- Streams responses with live reasoning display (supports `<think>` tag parsing for reasoning models)
-- Tool calling through the Dreamer gateway: web search, image generation, TTS, and more
-- **Safeguard evaluator** at `/safeguard` — runs content policy analysis with split Analysis/Verdict display
-- Manages llama-server as a child process: load any GGUF, configure GPU layers and context size from the UI
-- All settings and conversations persist to localStorage — works offline, no backend storage needed
-- Cloud providers activate automatically when their API key is present in `.env`
-
-## LLM Backends
-
-| Backend | What it connects to | Notes |
-|---------|---------------------|-------|
-| **Ollama** | Local Ollama at `localhost:11434` or `ollama.com` cloud | Supports API key auth, reasoning tag parsing |
-| **llama.cpp** | Local llama-server (GGUF files) | Server spawned and managed in-process |
-| **Dreamer** | Anthropic, OpenAI, xAI, Gemini, Mistral, Cohere, Perplexity | Keys from `.env` only; native tool calling for supported providers |
-
-## Quick Start
-
-**Prerequisites:**
-- Node.js 18+ with pnpm
-- [Ollama](https://ollama.com) running locally (for the Ollama provider)
-- llama-server optional (`brew install llama.cpp`)
+Use Node.js 20.19+ within the 20.x series, or Node.js 22.12+ (the runtime range in the locked Vite 7 package), and pnpm. The package manifest pins pnpm 10.4.1.
 
 ```bash
-git clone https://github.com/lukeslp/geepers-chat.git
+git clone https://github.com/actually-useful-ai/geepers-chat.git
 cd geepers-chat
-pnpm install
-
-# Copy and edit environment variables
+pnpm install --frozen-lockfile
 cp .env.example .env
-
 pnpm dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) and you're in.
+Open http://127.0.0.1:3000. The server tries the next 19 ports if the configured port is busy; check its startup message for the selected port.
+
+For local chat, run Ollama separately, select Local in Settings, and set the URL to `http://localhost:11434` and the model to one installed in Ollama. The initial UI defaults to Ollama Cloud, which requires a key. Local Ollama needs no key.
 
 ## Configuration
 
-Create a `.env` file in the project root. Every key is optional — only the backends with keys present will appear in the provider list.
+Copy `.env.example` to `.env` in the project root and fill in only the values needed. The server loads it with `dotenv/config`.
 
-```env
-PORT=3000
+| Variable | Purpose |
+|----------|---------|
+| `PORT` | Preferred server port, default `3000` |
+| `OLLAMA_API_KEY` | Optional server-side Ollama Cloud key |
+| `OLLAMA_KEY_ID`, `OLLAMA_KEY_SECRET` | Alternative two-part Ollama key; both parts take precedence over `OLLAMA_API_KEY` |
+| `DREAMER_API_URL` | Gateway origin, such as `https://api.dr.eamer.dev`, without `/v1`; unset defaults to `http://localhost:5200` |
+| `DREAMER_API_KEY` | Gateway key required for ordinary cloud chat and tool execution |
+| `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `XAI_API_KEY`, `GEMINI_API_KEY`, `MISTRAL_API_KEY`, `COHERE_API_KEY`, `PERPLEXITY_API_KEY` | Optional provider keys used for model discovery and some direct tool-enabled requests |
 
-# Ollama cloud auth (ollama.com — two-part key workaround)
-OLLAMA_KEY_ID=yourKeyId
-OLLAMA_KEY_SECRET=yourKeySecret
+Provider keys make providers appear in the selector, but do not by themselves enable ordinary cloud chat. Requests without tools use `${DREAMER_API_URL}/v1/llm/chat` and require a working gateway with access to the requested provider. Direct streaming is used only when the request includes tools and a provider key for Anthropic, OpenAI, xAI, or Mistral. Other requests use the gateway. Supplying a URL ending in `/v1` would produce duplicate `/v1` segments.
 
-# Cloud providers via Dreamer proxy
-ANTHROPIC_API_KEY=sk-ant-...
-OPENAI_API_KEY=sk-...
-XAI_API_KEY=...
-GEMINI_API_KEY=...
-MISTRAL_API_KEY=...
-COHERE_API_KEY=...
-PERPLEXITY_API_KEY=...
+Tool schemas come from the gateway's `/v1/tools` endpoint and are cached for 10 minutes. The frontend executes selected tools through `/api/tools/execute` and sends results back to the model. Available tools depend on the gateway deployment.
 
-# Dreamer gateway (tool calling, multi-provider routing)
-DREAMER_API_URL=https://api.dr.eamer.dev/v1
-DREAMER_API_KEY=...
+The server binds to `127.0.0.1`. Remote access requires a reverse proxy that authenticates users before forwarding **all** requests, including `/api/*`. The app's chat proxies have no built-in access control. The OAuth scaffold does not protect these endpoints. Keep the development server local.
 
-# llama.cpp
-LLAMA_SERVER_BIN=/opt/homebrew/bin/llama-server  # default
-LLAMA_SERVER_URL=http://localhost:8080            # default
+The server's Ollama key is sent only to the `https://ollama.com` origin. For another authenticated Ollama server, supply its key explicitly in Settings. Ollama proxy requests reject redirects so credentials cannot follow a redirect to another target.
+
+## Build and deployment
+
+```bash
+pnpm build
+pnpm start
 ```
 
-Local Ollama needs no key. Cloud providers appear in the UI the moment their key is present.
+The build writes the client to `dist/public/` and the server to `dist/index.js`. Alternatively, `bash start.sh` starts the production bundle from the script's directory. Set `GEEPERS_CHAT_DIR` to use a different application directory.
 
-## Tool Calling
+The frontend defaults to `/`, matching Express's `/api/*` routes for standalone use. For a deployment under a prefix:
 
-When a Dreamer-backed conversation has tools enabled, the flow is:
+```bash
+VITE_BASE_PATH=/io/chat/ pnpm build
+pnpm start
+```
 
-1. The LLM decides to call a tool and returns `tool_calls` in its response
-2. The frontend executes the tool via `/api/tools/execute` (web search, image gen, TTS, etc.)
-3. Results go back to the LLM and it continues the response
+The authenticated reverse proxy must strip `/io/chat` before forwarding requests to Express, including API requests and static assets. The prefix is compiled into the client, so changing it requires rebuilding.
 
-Tools come from the Dreamer gateway's tool registry (`/v1/tools`) and are cached for 10 minutes. The tool panel in the sidebar lets you enable or disable individual tool modules per session. Native tool calling is supported for Anthropic, OpenAI, xAI, and Mistral; other providers fall back to the Dreamer gateway.
+## Current limits
 
-## Safeguard Evaluator
+- The llama.cpp proxy, process manager, and client are unfinished integration work. The running server does not register their routes, and the chat context does not use the client.
+- The Safeguard component is retained in source but has no frontend route. `/safeguard` is not available in the running app.
+- The older demos in `archive/` are separate from the current app and build. Their maintenance status is undecided.
+- LocalStorage is specific to the browser and origin. Clearing site data removes saved conversations and settings. Do not treat it as encrypted storage.
+- Cloud chat and gateway tools require external services. Only local Ollama chat can operate without internet access after dependencies and models are installed.
+- Database and OAuth files are scaffolding, not prerequisites for local chat.
 
-The `/safeguard` page is a standalone content policy evaluator. Paste a policy and a prompt, run the evaluation, and get a split view: streaming Analysis on the left, color-coded Verdict (`VALID` / `INVALID` / `ESCALATE`) on the right. It runs over Ollama directly and splits the output on the `assistantfinal` token.
-
-## Development Commands
+## Development commands
 
 ```bash
 pnpm dev       # Express + Vite HMR (tsx watch)
-pnpm build     # Vite client build + esbuild server bundle → dist/
-pnpm start     # Run production build (node dist/index.js)
-pnpm check     # TypeScript type check (tsc --noEmit)
-pnpm test      # Vitest (server-side tests only)
+pnpm build     # Vite client build + esbuild server bundle
+pnpm start     # Run the production build
+pnpm check     # TypeScript type check
+pnpm test      # Server tests; external API suites skipped by default
 pnpm format    # Prettier
 ```
 
 Tests live alongside the server files. Run a single file with:
 
 ```bash
-npx vitest run server/ollama-proxy.test.ts
+pnpm exec vitest run server/ollama-proxy.test.ts
 ```
 
-## Tech Stack
+Credential-dependent external API suites are opt-in and make real requests. With the required credentials already exported in the shell:
 
-**Backend:** Node.js, Express, tRPC, TypeScript, tsx, esbuild
-**Frontend:** React 19, Vite, Tailwind CSS 4, shadcn/ui (Radix), wouter, Framer Motion, sonner, streamdown
-**Testing:** Vitest
-**Tooling:** pnpm, Prettier, drizzle-kit (schema scaffolded, not active)
-
-## Project Layout
-
+```bash
+RUN_EXTERNAL_API_TESTS=1 pnpm exec vitest run server/dreamer-api.test.ts server/ollama-key.test.ts
 ```
-server/_core/index.ts     Express entrypoint
-server/ollama-proxy.ts    Ollama relay + CORS bypass
-server/llamacpp-proxy.ts  llama-server proxy + process manager
-server/dreamer-proxy.ts   Multi-provider proxy, SSE streaming, tool calling
-server/routers.ts         tRPC router
 
-client/src/App.tsx                    Router (/ chat, /safeguard evaluator)
-client/src/contexts/ChatContext.tsx   All chat state (useReducer + localStorage)
+## Project layout
+
+```text
+server/_core/index.ts                Express entrypoint
+server/ollama-proxy.ts               Ollama relay
+server/dreamer-proxy.ts              Multi-provider streaming and tool endpoints
+server/routers.ts                    tRPC router
+client/src/App.tsx                   Frontend router
+client/src/contexts/ChatContext.tsx   Chat state and localStorage persistence
 client/src/lib/ollama-client.ts       Ollama API client
-client/src/lib/llamacpp-client.ts     llama.cpp API client
-client/src/lib/dreamer-client.ts      Dreamer multi-provider client
-client/src/lib/tool-service.ts        Tool registry + execution
+client/src/lib/dreamer-client.ts      Multi-provider client
+client/src/lib/tool-service.ts       Tool registry and execution
+archive/                            Earlier standalone demos
 ```
-
-## Author
-
-**Luke Sleeman (lukeslp)**
-- Website: [lukeslp.com](https://lukeslp.com)
-- Bluesky: [@lukeslp.com](https://bsky.app/profile/lukeslp.com)
 
 ## License
 
-MIT License — see [LICENSE](LICENSE) for details.
+MIT. See [LICENSE](LICENSE). The UI components in `client/src/components/ui/` use shadcn/ui patterns and Radix primitives; these are third-party components. Bundled icons come from Lucide. Existing upstream notices remain with their respective code and packages.

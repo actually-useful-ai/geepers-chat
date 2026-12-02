@@ -36,8 +36,6 @@ import { Button } from '@/components/ui/button';
 import type { ChatMessage as ChatMessageType } from '@/lib/types';
 import RichEmbed, { extractUrls } from '@/components/RichEmbed';
 
-const AI_AVATAR_URL = '/images/ai-avatar.png';
-
 // --- Tool metadata: icons, labels, and result formatters ---
 
 interface ToolMeta {
@@ -457,8 +455,8 @@ export default function ChatMessage({ message, isLast }: Props) {
             <User className="w-4 h-4 text-blue-600 dark:text-blue-400" />
           </div>
         ) : (
-          <div className="w-8 h-8 rounded-full overflow-hidden shadow-sm ring-2 ring-orange-100 dark:ring-orange-900/40">
-            <img src={AI_AVATAR_URL} alt="AI" className="w-full h-full object-cover" />
+          <div className="w-8 h-8 rounded-full flex items-center justify-center bg-orange-50 dark:bg-orange-950/30 shadow-sm ring-2 ring-orange-100 dark:ring-orange-900/40">
+            <Sparkles aria-hidden="true" className="w-4 h-4 text-orange-600 dark:text-orange-400" />
           </div>
         )}
       </div>

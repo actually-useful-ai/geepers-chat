@@ -8,6 +8,7 @@ import type { Express, Request, Response } from 'express';
 
 const OLLAMA_CLOUD_URL = 'https://ollama.com';
 const DEFAULT_TIMEOUT = 120_000; // 2 minutes for long model responses
+class InvalidOllamaTarget extends Error {}
 
 /**
  * Register Ollama proxy routes on the Express app.
@@ -24,6 +25,7 @@ export function registerOllamaProxy(app: Express) {
       const { baseUrl, headers } = resolveTarget(req);
       const response = await fetch(`${baseUrl}/api/tags`, {
         headers,
+        redirect: 'error',
         signal: AbortSignal.timeout(15_000),
       });
 
@@ -51,6 +53,7 @@ export function registerOllamaProxy(app: Express) {
 
       const response = await fetch(`${baseUrl}/api/chat`, {
         method: 'POST',
+        redirect: 'error',
         headers: { ...headers, 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(DEFAULT_TIMEOUT),
@@ -80,6 +83,7 @@ export function registerOllamaProxy(app: Express) {
 
       const response = await fetch(`${baseUrl}/api/chat`, {
         method: 'POST',
+        redirect: 'error',
         headers: { ...headers, 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
@@ -147,10 +151,13 @@ export function registerOllamaProxy(app: Express) {
 
   // Connection test
   app.get('/api/ollama/health', async (req: Request, res: Response) => {
+    let baseUrl = '';
     try {
-      const { baseUrl, headers } = resolveTarget(req);
+      const target = resolveTarget(req);
+      baseUrl = target.baseUrl;
       const response = await fetch(`${baseUrl}/api/tags`, {
-        headers,
+        headers: target.headers,
+        redirect: 'error',
         signal: AbortSignal.timeout(8_000),
       });
 
@@ -159,11 +166,15 @@ export function registerOllamaProxy(app: Express) {
         status: response.status,
         url: baseUrl,
       });
-    } catch {
+    } catch (err) {
+      if (err instanceof InvalidOllamaTarget) {
+        handleProxyError(err, res);
+        return;
+      }
       res.json({
         connected: false,
         status: 0,
-        url: resolveTarget(req).baseUrl,
+        url: baseUrl,
       });
     }
   });
@@ -181,14 +192,19 @@ function resolveTarget(req: Request): { baseUrl: string; headers: Record<string,
   const keyId = process.env.OLLAMA_KEY_ID || '';
   const keySecret = process.env.OLLAMA_KEY_SECRET || '';
   const serverKey = keyId && keySecret ? `${keyId}.${keySecret}` : (process.env.OLLAMA_API_KEY || '');
-  const apiKey = clientKey || serverKey;
-
-  let baseUrl: string;
-  if (!rawUrl || rawUrl === 'cloud' || rawUrl === OLLAMA_CLOUD_URL) {
-    baseUrl = OLLAMA_CLOUD_URL;
-  } else {
-    baseUrl = rawUrl.replace(/\/$/, '');
+  let target: URL;
+  try {
+    target = new URL(!rawUrl || rawUrl === 'cloud' ? OLLAMA_CLOUD_URL : rawUrl);
+  } catch {
+    throw new InvalidOllamaTarget('Invalid Ollama URL');
   }
+  if (!['http:', 'https:'].includes(target.protocol) || target.username || target.password) {
+    throw new InvalidOllamaTarget('Ollama URL must use HTTP or HTTPS without embedded credentials');
+  }
+  const baseUrl = target.href.replace(/\/$/, '');
+  // Only the official cloud origin is approved for the server's Ollama key.
+  // Keys explicitly supplied by the client belong to its selected target.
+  const apiKey = clientKey || (target.origin === OLLAMA_CLOUD_URL ? serverKey : '');
 
   const headers: Record<string, string> = {};
   if (apiKey) {
@@ -204,7 +220,9 @@ function resolveTarget(req: Request): { baseUrl: string; headers: Record<string,
 function handleProxyError(err: unknown, res: Response) {
   const message = err instanceof Error ? err.message : 'Unknown proxy error';
 
-  if (message.includes('timeout') || message.includes('TimeoutError')) {
+  if (err instanceof InvalidOllamaTarget) {
+    res.status(400).json({ error: 'Invalid Ollama URL' });
+  } else if (message.includes('timeout') || message.includes('TimeoutError')) {
     res.status(504).json({
       error: 'Connection timed out',
       details: 'Could not reach the Ollama server. Check the server address and make sure it is running.',

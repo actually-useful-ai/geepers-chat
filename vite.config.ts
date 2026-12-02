@@ -163,13 +163,13 @@ export default defineConfig({
   envDir: path.resolve(import.meta.dirname),
   root: path.resolve(import.meta.dirname, "client"),
   publicDir: path.resolve(import.meta.dirname, "client", "public"),
-  base: "/io/chat/",
+  base: process.env.VITE_BASE_PATH || "/",
   build: {
     outDir: path.resolve(import.meta.dirname, "dist/public"),
     emptyOutDir: true,
   },
   server: {
-    host: true,
+    host: "127.0.0.1",
     allowedHosts: [
       "localhost",
       "127.0.0.1",

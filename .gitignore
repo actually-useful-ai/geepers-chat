@@ -8,11 +8,8 @@ build/
 *.dist
 
 # Environment variables
-.env
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
+.env*
+!.env.example
 
 # IDE and editor files
 .vscode/
@@ -31,6 +28,7 @@ ehthumbs.db
 Thumbs.db
 
 # Logs
+.debug-logs/
 logs
 *.log
 npm-debug.log*
@@ -45,6 +43,10 @@ pids
 *.seed
 *.pid.lock
 *.bak
+__pycache__/
+*.py[cod]
+.venv/
+venv/
 
 # Coverage directory used by tools like istanbul
 coverage/
