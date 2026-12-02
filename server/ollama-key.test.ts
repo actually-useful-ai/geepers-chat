@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-describe("Ollama Cloud API key validation", () => {
+describe.skipIf(process.env.RUN_EXTERNAL_API_TESTS !== "1")("Ollama Cloud API key validation", () => {
   it("should have OLLAMA_KEY_ID and OLLAMA_KEY_SECRET env vars set", () => {
     const keyId = process.env.OLLAMA_KEY_ID;
     const keySecret = process.env.OLLAMA_KEY_SECRET;

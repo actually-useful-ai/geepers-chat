@@ -7,8 +7,6 @@ import { MessageCircle, Calculator, Globe, Lightbulb } from 'lucide-react';
 import { useChat } from '@/contexts/ChatContext';
 import { motion } from 'framer-motion';
 
-const EMPTY_STATE_IMG = '/images/empty-state.png';
-
 const suggestions = [
   {
     icon: MessageCircle,
@@ -57,12 +55,8 @@ export default function EmptyState() {
         className="text-center max-w-lg"
       >
         {/* Illustration */}
-        <div className="w-32 h-32 mx-auto mb-6">
-          <img
-            src={EMPTY_STATE_IMG}
-            alt="Start chatting"
-            className="w-full h-full object-contain"
-          />
+        <div className="w-32 h-32 mx-auto mb-6 flex items-center justify-center rounded-full bg-orange-50 dark:bg-orange-950/30">
+          <MessageCircle aria-hidden="true" className="w-16 h-16 text-orange-500" />
         </div>
 
         {/* Welcome text */}

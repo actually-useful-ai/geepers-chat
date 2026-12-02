@@ -3,8 +3,10 @@ import express from "express";
 import { registerOllamaProxy } from "./ollama-proxy";
 import http from "http";
 
-// We can't mock global fetch because the test itself uses fetch to call the proxy.
-// Instead, we test the proxy by intercepting the upstream call at a real mock server.
+const fetchProxy = globalThis.fetch;
+
+// Relay tests use a local mock server. Credential tests mock upstream fetch and
+// use the captured fetchProxy function to call the local proxy independently.
 
 function createMockOllama(handler: (req: http.IncomingMessage, res: http.ServerResponse) => void): Promise<{ url: string; close: () => void }> {
   return new Promise((resolve) => {
@@ -43,6 +45,8 @@ describe("ollama-proxy", () => {
 
   afterEach(() => {
     proxy.close();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
   });
 
   describe("GET /api/ollama/tags", () => {
@@ -254,9 +258,9 @@ describe("ollama-proxy", () => {
 
   describe("cloud mode routing", () => {
     it("routes to ollama.com when x-ollama-url is 'cloud'", async () => {
-      // We can't actually hit ollama.com in tests, but we can verify the health
-      // endpoint returns the correct URL
-      const response = await fetch(`${proxy.url}/api/ollama/health`, {
+      const upstream = vi.fn().mockResolvedValue(new Response('{"models":[]}'));
+      vi.stubGlobal("fetch", upstream);
+      const response = await fetchProxy(`${proxy.url}/api/ollama/health`, {
         headers: {
           "x-ollama-url": "cloud",
           "Content-Type": "application/json",
@@ -265,6 +269,89 @@ describe("ollama-proxy", () => {
 
       const data = await response.json();
       expect(data.url).toBe("https://ollama.com");
+      expect(upstream).toHaveBeenCalledWith("https://ollama.com/api/tags", expect.any(Object));
+    });
+  });
+
+  describe("credential forwarding", () => {
+    const routes = [
+      ["/api/ollama/tags", "GET"],
+      ["/api/ollama/health", "GET"],
+      ["/api/ollama/chat", "POST"],
+      ["/api/ollama/chat/stream", "POST"],
+    ] as const;
+
+    beforeEach(() => {
+      vi.stubEnv("OLLAMA_API_KEY", "server-test-key");
+      vi.stubEnv("OLLAMA_KEY_ID", "");
+      vi.stubEnv("OLLAMA_KEY_SECRET", "");
+    });
+
+    for (const [route, method] of routes) {
+      it.each([
+        ["cloud", "Bearer server-test-key"],
+        ["https://ollama.com/", "Bearer server-test-key"],
+        ["http://localhost:11434", undefined],
+        ["https://remote.example", undefined],
+        ["https://ollama.com.evil.example", undefined],
+        ["http://ollama.com", undefined],
+        ["https://ollama.com:8443", undefined],
+      ])(`${method} ${route} limits the server key for %s`, async (target, authorization) => {
+        const upstream = vi.fn().mockResolvedValue(new Response('{"models":[]}'));
+        vi.stubGlobal("fetch", upstream);
+
+        const response = await fetchProxy(`${proxy.url}${route}`, {
+          method,
+          headers: { "x-ollama-url": target, "Content-Type": "application/json" },
+          ...(method === "POST" ? { body: '{}' } : {}),
+        });
+        await response.text();
+
+        expect(response.status).toBe(200);
+        expect(upstream).toHaveBeenCalledTimes(1);
+        const options = upstream.mock.calls[0][1];
+        expect(options.headers.Authorization).toBe(authorization);
+        expect(options.redirect).toBe("error");
+      });
+
+      it.each(["not-a-url", "file:///tmp/ollama", "https://user:pass@remote.example"])(
+        `${method} ${route} rejects invalid target %s`, async target => {
+          const upstream = vi.fn();
+          vi.stubGlobal("fetch", upstream);
+          const response = await fetchProxy(`${proxy.url}${route}`, {
+            method,
+            headers: { "x-ollama-url": target, "Content-Type": "application/json" },
+            ...(method === "POST" ? { body: '{}' } : {}),
+          });
+          expect(response.status).toBe(400);
+          expect(upstream).not.toHaveBeenCalled();
+        }
+      );
+    }
+
+    it("uses an explicitly supplied client key for a remote target", async () => {
+      const upstream = vi.fn().mockResolvedValue(new Response('{"models":[]}'));
+      vi.stubGlobal("fetch", upstream);
+      const response = await fetchProxy(`${proxy.url}/api/ollama/tags`, {
+        headers: { "x-ollama-url": "https://remote.example", "x-ollama-key": "client-test-key" },
+      });
+      expect(response.status).toBe(200);
+      expect(upstream.mock.calls[0][1].headers.Authorization).toBe("Bearer client-test-key");
+    });
+
+    it("reconstructs a two-part key only for the approved cloud origin", async () => {
+      vi.stubEnv("OLLAMA_KEY_ID", "test-id");
+      vi.stubEnv("OLLAMA_KEY_SECRET", "test-secret");
+      const upstream = vi.fn().mockImplementation(async () => new Response('{"models":[]}'));
+      vi.stubGlobal("fetch", upstream);
+      for (const target of ["cloud", "https://remote.example"]) {
+        const response = await fetchProxy(`${proxy.url}/api/ollama/tags`, {
+          headers: { "x-ollama-url": target },
+        });
+        expect(response.status).toBe(200);
+      }
+      expect(upstream.mock.calls[0][1].headers.Authorization).toBe("Bearer test-id.test-secret");
+      expect(upstream.mock.calls[1][1].headers.Authorization).toBeUndefined();
     });
   });
 });
